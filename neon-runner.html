@@ -1,0 +1,1676 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#05010f" />
+<title>NEON RUNNER — Synthwave City</title>
+<style>
+  :root {
+    --cy: #00f0ff;
+    --pk: #ff3ca8;
+    --ye: #ffd200;
+    --ink: #dfe9ff;
+    --muted: #8aa0c8;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #05010f;
+    color: var(--ink);
+    font-family: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: none;
+  }
+  #stage {
+    position: fixed;
+    inset: 0;
+    display: block;
+    touch-action: none;
+  }
+  #ui {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  /* ---- HUD ---- */
+  .hud {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 16px 20px;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .hud .l, .hud .r { display: flex; flex-direction: column; gap: 2px; }
+  .hud .r { align-items: flex-end; }
+  .label { color: var(--muted); font-size: 10px; letter-spacing: 0.22em; }
+  .val {
+    font-size: 22px;
+    font-weight: 700;
+    text-shadow: 0 0 12px currentColor;
+    line-height: 1;
+  }
+  .val.dist { color: var(--cy); }
+  .val.best { color: var(--pk); font-size: 15px; }
+  .phase {
+    color: var(--ye);
+    font-size: 12px;
+    letter-spacing: 0.28em;
+    text-shadow: 0 0 10px currentColor;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .phase .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--ye);
+    box-shadow: 0 0 10px var(--ye), 0 0 20px var(--ye);
+  }
+  .speed {
+    margin-top: 8px;
+    width: 132px;
+    height: 5px;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 3px;
+    overflow: hidden;
+    align-self: flex-end;
+  }
+  .speed > i {
+    display: block; height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--cy), var(--pk), var(--ye));
+    box-shadow: 0 0 10px var(--pk);
+    transition: width 0.15s linear;
+  }
+
+  /* ---- Mute button ---- */
+  #mute {
+    pointer-events: auto;
+    cursor: pointer;
+    background: rgba(10, 12, 30, 0.5);
+    border: 1px solid rgba(255,255,255,0.14);
+    color: var(--ink);
+    border-radius: 10px;
+    padding: 6px 10px;
+    font: inherit;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    backdrop-filter: blur(4px);
+    transition: border-color 0.15s, color 0.15s;
+  }
+  #mute:hover { border-color: var(--cy); color: var(--cy); }
+
+  /* ---- Centered screens ---- */
+  .screen {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    gap: 14px;
+    background: radial-gradient(120% 90% at 50% 42%, rgba(5,1,15,0.0) 40%, rgba(5,1,15,0.72) 100%);
+    transition: opacity 0.25s ease;
+  }
+  .screen.hidden { opacity: 0; pointer-events: none; }
+
+  .kicker {
+    font-size: 12px;
+    letter-spacing: 0.5em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding-left: 0.5em;
+  }
+  .title {
+    font-size: clamp(40px, 12vw, 104px);
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    line-height: 0.92;
+    margin: 0;
+    color: #fff;
+    text-shadow:
+      0 0 18px var(--cy),
+      0 0 42px var(--pk),
+      0 0 70px var(--pk);
+    background: linear-gradient(180deg, #fff 0%, #b7e9ff 42%, var(--pk) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .sub {
+    max-width: 460px;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .keys {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 4px;
+  }
+  .key {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-width: 84px;
+  }
+  .key .cap {
+    font-size: 22px;
+    padding: 10px 14px;
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 10px;
+    background: rgba(255,255,255,0.03);
+    box-shadow: inset 0 -2px 0 rgba(255,255,255,0.06);
+    color: var(--ink);
+    line-height: 1;
+  }
+  .key .cap.up { color: var(--cy); border-color: rgba(0,240,255,0.4); box-shadow: 0 0 16px rgba(0,240,255,0.25), inset 0 -2px 0 rgba(0,240,255,0.2); }
+  .key .cap.down { color: var(--pk); border-color: rgba(255,60,168,0.4); box-shadow: 0 0 16px rgba(255,60,168,0.25), inset 0 -2px 0 rgba(255,60,168,0.2); }
+  .key .desc { font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+
+  .cta {
+    margin-top: 8px;
+    font-size: 13px;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: var(--ye);
+    text-shadow: 0 0 12px rgba(255,210,0,0.6);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 0.45; } 50% { opacity: 1; } }
+
+  .stat-row {
+    display: flex;
+    gap: 40px;
+    margin: 6px 0;
+  }
+  .stat { display: flex; flex-direction: column; gap: 4px; }
+  .stat .k { font-size: 10px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--muted); }
+  .stat .v { font-size: 34px; font-weight: 800; }
+  .stat .v.dist { color: var(--cy); text-shadow: 0 0 16px var(--cy); }
+  .stat .v.best { color: var(--pk); text-shadow: 0 0 16px var(--pk); }
+  .newbest {
+    display: none;
+    color: var(--ye);
+    font-size: 12px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    text-shadow: 0 0 12px rgba(255,210,0,0.7);
+    animation: pulse 0.9s ease-in-out infinite;
+  }
+  .newbest.on { display: block; }
+
+  .paused-title {
+    font-size: clamp(30px, 8vw, 64px);
+    font-weight: 800;
+    letter-spacing: 0.24em;
+    color: #fff;
+    text-shadow: 0 0 18px var(--cy), 0 0 40px var(--cy);
+  }
+  .foot {
+    position: absolute;
+    bottom: 12px; left: 0; right: 0;
+    text-align: center;
+    font-size: 10px;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: rgba(138,160,200,0.5);
+  }
+  @media (max-width: 520px) {
+    .hud { padding: 12px 14px; }
+    .speed { width: 100px; }
+  }
+</style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+
+  <div id="ui">
+    <div class="hud">
+      <div class="l">
+        <div class="label">Distance</div>
+        <div class="val dist" id="score">0</div>
+        <div class="speed"><i id="speedFill"></i></div>
+      </div>
+      <div class="r">
+        <div class="phase"><span class="dot"></span><span id="phase">NIGHT</span></div>
+        <div class="label" style="margin-top:6px;">Best</div>
+        <div class="val best" id="best">0</div>
+        <button id="mute" type="button" aria-label="Toggle sound">🔊 SFX</button>
+      </div>
+    </div>
+
+    <!-- START -->
+    <div class="screen" id="start">
+      <div class="kicker">Synthwave City · Endless Run</div>
+      <h1 class="title">NEON<br>RUNNER</h1>
+      <div class="keys">
+        <div class="key"><div class="cap up">↑</div><div class="desc">Jump</div></div>
+        <div class="key"><div class="cap down">↓</div><div class="desc">Duck</div></div>
+      </div>
+      <p class="sub">Dodge the barriers, slide under the beams, and catch the energy orbs. The city speeds up the further you run — and the sky keeps moving through dawn, day and dusk.</p>
+      <div class="cta" id="startCta">Press any key / tap to run</div>
+    </div>
+
+    <!-- PAUSED -->
+    <div class="screen hidden" id="paused">
+      <div class="paused-title">PAUSED</div>
+      <div class="cta">Press P / Esc to resume</div>
+    </div>
+
+    <!-- GAME OVER -->
+    <div class="screen hidden" id="over">
+      <div class="kicker" style="color:var(--pk);text-shadow:0 0 14px var(--pk);">System Crash</div>
+      <h1 class="title" style="font-size:clamp(34px,9vw,72px);">WIPED&nbsp;OUT</h1>
+      <div class="newbest" id="newbest">★ New Record</div>
+      <div class="stat-row">
+        <div class="stat"><div class="k">Distance</div><div class="v dist" id="finalDist">0</div></div>
+        <div class="stat"><div class="k">Best</div><div class="v best" id="finalBest">0</div></div>
+      </div>
+      <div class="cta">Press any key / tap to run again</div>
+    </div>
+
+    <div class="foot">↑ / Space jump · ↓ / S duck · P pause · M mute</div>
+  </div>
+
+<script>
+"use strict";
+/* =========================================================================
+   NEON RUNNER — single-file synthwave endless runner
+   ========================================================================= */
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  /* ---------- canvas / DPR ---------- */
+  const canvas = $("stage");
+  const ctx = canvas.getContext("2d");
+  let W = 0, H = 0, DPR = 1;
+  let horizonY = 0, groundY = 0;
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    horizonY = Math.round(H * 0.50);
+    groundY = Math.round(H * 0.80);
+    player.x = Math.round(W * 0.18);
+    buildCity();
+  }
+  window.addEventListener("resize", resize);
+
+  /* ---------- helpers ---------- */
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const css = (c, a = 1) => "rgba(" + (c[0] | 0) + "," + (c[1] | 0) + "," + (c[2] | 0) + "," + a + ")";
+  const lerpC = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+  const CY = [0, 240, 255], PK = [255, 60, 170], YE = [255, 210, 0], GR = [57, 255, 20];
+
+  /* ---------- day/night palette (cyclic keyframes) ---------- */
+  const PALETTE = [
+    { t: 0.00, top: [8, 6, 34],    bot: [30, 10, 64],  sun: [226, 232, 255], fog: [26, 14, 56],  band: 0.10, star: 1.00 }, // NIGHT
+    { t: 0.22, top: [46, 18, 92],  bot: [255, 110, 150], sun: [255, 150, 196], fog: [104, 46, 120], band: 0.55, star: 0.30 }, // DAWN
+    { t: 0.50, top: [24, 150, 205], bot: [255, 226, 248], sun: [255, 248, 214], fog: [140, 224, 255], band: 0.80, star: 0.00 }, // DAY
+    { t: 0.78, top: [64, 16, 172], bot: [255, 150, 60], sun: [255, 96, 50],  fog: [255, 132, 100], band: 0.85, star: 0.35 }, // DUSK
+  ];
+  const CYCLE = 52; // seconds per full day/night loop
+  function samplePalette(t) {
+    t = ((t % 1) + 1) % 1;
+    const key = PALETTE;
+    const arr = key.concat([Object.assign({}, key[0], { t: 1 })]);
+    let i = 0;
+    while (i < arr.length - 1 && t >= arr[i + 1].t) i++;
+    const a = arr[i], b = arr[i + 1];
+    const f = (t - a.t) / ((b.t - a.t) || 1);
+    const e = f * f * (3 - 2 * f); // smoothstep
+    return {
+      top: lerpC(a.top, b.top, e),
+      bot: lerpC(a.bot, b.bot, e),
+      sun: lerpC(a.sun, b.sun, e),
+      fog: lerpC(a.fog, b.fog, e),
+      band: lerp(a.band, b.band, e),
+      star: lerp(a.star, b.star, e),
+    };
+  }
+  function phaseName(t) {
+    t = ((t % 1) + 1) % 1;
+    if (t < 0.16 || t >= 0.90) return "NIGHT";
+    if (t < 0.34) return "DAWN";
+    if (t < 0.66) return "DAY";
+    return "DUSK";
+  }
+
+  /* ---------- state ---------- */
+  const GRAV = 2200, JUMP = 760, BASE = 330, MAX = 850;
+  let state = "start";
+  let dist = 0, best = 0, speed = BASE, shake = 0, newBest = false, paused = false;
+  let dayT = 0.08;
+  let obstacles = [], orbs = [], particles = [], fgShapes = [];
+  let nextSpawn = 0, nextOrb = 0, nextShape = 0;
+  let ghost = null, nextGhost = 0;
+  let milestones = [], nextMile = 500;
+  const MILE_DUR = 2.6;
+  let bestPassed = false;
+  let rainI = 0, drops = [], splashes = [];
+  let car = null, nextCar = 0;
+  let robot = null, robotTimer = rand(6, 15);
+  let rocket = null, rocketTimer = rand(12, 30), rockSmoke = [];
+  let sat = null, satTimer = rand(20, 45);
+  let bsod = null, bsodTimer = rand(70, 150);
+  const BSOD_DUR = 7.5;
+  let cityFar, cityNear;
+  let stars = [], streaks = [], clouds = [];
+  const player = { x: 0, y: 0, vy: 0, onGround: true, ducking: false, runPhase: 0, trail: [] };
+
+  /* ---------- element refs ---------- */
+  const scoreEl = $("score"), bestEl = $("best"), phaseEl = $("phase"), speedFill = $("speedFill");
+  const startEl = $("start"), pausedEl = $("paused"), overEl = $("over");
+  const finalDistEl = $("finalDist"), finalBestEl = $("finalBest"), newbestEl = $("newbest"), muteEl = $("mute");
+  const show = (el) => el.classList.remove("hidden");
+  const hide = (el) => el.classList.add("hidden");
+
+  /* ---------- persistence ---------- */
+  function loadBest() {
+    try { const v = parseInt(localStorage.getItem("neonrunner.best") || "0", 10); return isNaN(v) ? 0 : v; }
+    catch (e) { return 0; }
+  }
+  function saveBest(v) {
+    try { localStorage.setItem("neonrunner.best", String(v)); } catch (e) {}
+  }
+
+  /* ---------- audio ---------- */
+  let actx = null, master = null, muted = false;
+  function initAudio() {
+    if (actx) { if (actx.state === "suspended") actx.resume(); return; }
+    try {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      master = actx.createGain();
+      master.gain.value = muted ? 0 : 0.5;
+      master.connect(actx.destination);
+    } catch (e) {}
+  }
+  function tone(f0, f1, dur, type, vol, delay) {
+    if (!actx || muted) return;
+    const t0 = actx.currentTime + (delay || 0);
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type || "square";
+    o.frequency.setValueAtTime(f0, t0);
+    o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol || 0.15, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(master);
+    o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  function noiseBurst(dur, vol) {
+    if (!actx || muted) return;
+    const t0 = actx.currentTime;
+    const len = Math.floor(actx.sampleRate * dur);
+    const buf = actx.createBuffer(1, len, actx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = actx.createBufferSource(); src.buffer = buf;
+    const filt = actx.createBiquadFilter(); filt.type = "lowpass"; filt.frequency.value = 1200;
+    const g = actx.createGain(); g.gain.value = vol || 0.3;
+    src.connect(filt); filt.connect(g); g.connect(master);
+    src.start(t0);
+  }
+  const sfxJump = () => tone(320, 720, 0.16, "square", 0.16);
+  const sfxCoin = () => { tone(880, 1320, 0.09, "triangle", 0.14); tone(1320, 1760, 0.12, "triangle", 0.10, 0.06); };
+  const sfxCrash = () => { noiseBurst(0.35, 0.4); tone(220, 50, 0.4, "sawtooth", 0.22); };
+  const sfxMile = () => { tone(660, 990, 0.12, "triangle", 0.14); tone(990, 1485, 0.16, "triangle", 0.12, 0.09); };
+  const sfxCarIn = () => tone(300, 110, 0.55, "sawtooth", 0.06);
+  const sfxCarOut = () => tone(160, 620, 0.45, "sawtooth", 0.07);
+  const sfxRocket = () => { noiseBurst(1.1, 0.1); tone(65, 150, 1.0, "sawtooth", 0.05); };
+  const sfxGlitch = () => { tone(1300, 90, 0.22, "square", 0.05); tone(95, 40, 0.5, "sawtooth", 0.06, 0.08); };
+  function toggleMute() {
+    muted = !muted;
+    muteEl.innerHTML = muted ? "🔇 Muted" : "🔊 Sound";
+    if (master) master.gain.value = muted ? 0 : 0.5;
+  }
+
+  /* ---------- background music (pulsating synthwave) ---------- */
+  let music = null, musicGain = null;
+  const midi = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  const CHORDS = [
+    { root: 45, arp: [57, 60, 64, 69], pad: [57, 60, 64] }, // Am
+    { root: 41, arp: [53, 57, 60, 65], pad: [53, 57, 60] }, // F
+    { root: 48, arp: [60, 64, 67, 72], pad: [60, 64, 67] }, // C
+    { root: 43, arp: [55, 59, 62, 67], pad: [55, 59, 62] }, // G
+  ];
+  function mKick(t, vol) {
+    const o = actx.createOscillator(); o.type = "sine";
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(48, t + 0.12);
+    const g = actx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    o.connect(g); g.connect(musicGain);
+    o.start(t); o.stop(t + 0.2);
+  }
+  function mHat(t, vol) {
+    const len = Math.floor(actx.sampleRate * 0.04);
+    const buf = actx.createBuffer(1, len, actx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = actx.createBufferSource(); src.buffer = buf;
+    const hp = actx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 7000;
+    const g = actx.createGain(); g.gain.value = vol;
+    src.connect(hp); hp.connect(g); g.connect(musicGain);
+    src.start(t);
+  }
+  function mBass(f, t, dur, vol) {
+    const o1 = actx.createOscillator(), o2 = actx.createOscillator();
+    o1.type = "sawtooth"; o2.type = "sawtooth";
+    o1.frequency.value = f; o2.frequency.value = f; o2.detune.value = 8;
+    const filt = actx.createBiquadFilter(); filt.type = "lowpass";
+    filt.frequency.setValueAtTime(90, t);
+    filt.frequency.exponentialRampToValueAtTime(1500, t + 0.02);
+    filt.frequency.exponentialRampToValueAtTime(140, t + dur * 0.9);
+    const g = actx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o1.connect(filt); o2.connect(filt); filt.connect(g); g.connect(musicGain);
+    o1.start(t); o2.start(t); o1.stop(t + dur + 0.02); o2.stop(t + dur + 0.02);
+  }
+  function mArp(f, t, dur, vol) {
+    const o = actx.createOscillator(); o.type = "square";
+    o.frequency.value = f;
+    const filt = actx.createBiquadFilter(); filt.type = "lowpass"; filt.frequency.value = 2400;
+    const g = actx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(filt); filt.connect(g); g.connect(musicGain);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  function mPad(f, t, dur, vol) {
+    const o = actx.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; o.detune.value = -6;
+    const filt = actx.createBiquadFilter(); filt.type = "lowpass"; filt.frequency.value = 900;
+    const g = actx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.4);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    o.connect(filt); filt.connect(g); g.connect(musicGain);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function startMusic() {
+    if (!actx) initAudio();
+    if (!actx || music) return;
+    musicGain = actx.createGain();
+    musicGain.gain.setValueAtTime(0.0001, actx.currentTime);
+    musicGain.gain.linearRampToValueAtTime(0.3, actx.currentTime + 1.2);
+    musicGain.connect(master);
+    const spb = 60 / 61;         // seconds per beat (half of 122 BPM — slow half-time feel)
+    const stepDur = spb / 4;     // 16th note
+    music = { step: 0, next: actx.currentTime + 0.1, timer: null, stepDur, barDur: spb * 4 };
+    function tick() {
+      if (!music) return;
+      while (music.next < actx.currentTime + 0.12) {
+        const s = music.step;
+        const ch = CHORDS[Math.floor(s / 16) % 4];
+        const within = s % 16;
+        if (within % 4 === 0) mKick(music.next, 0.6);                       // four-on-the-floor
+        if (within % 4 === 2) mHat(music.next, 0.09);                      // off-beat hats
+        if (within % 2 === 0) mBass(midi(ch.root), music.next, music.stepDur * 0.9, 0.32); // pulsing bass
+        mArp(midi(ch.arp[within % ch.arp.length]), music.next, music.stepDur * 0.9, 0.09); // arpeggio
+        if (within === 0) ch.pad.forEach((m) => mPad(midi(m), music.next, music.barDur, 0.04)); // chord pad
+        music.next += music.stepDur;
+        music.step = (music.step + 1) % 64;
+      }
+      music.timer = setTimeout(tick, 25);
+    }
+    tick();
+  }
+  function stopMusic() {
+    if (!music) return;
+    clearTimeout(music.timer);
+    if (musicGain && actx) {
+      musicGain.gain.cancelScheduledValues(actx.currentTime);
+      musicGain.gain.setValueAtTime(musicGain.gain.value, actx.currentTime);
+      musicGain.gain.linearRampToValueAtTime(0.0001, actx.currentTime + 0.4);
+    }
+    music = null;
+  }
+
+  /* ---------- world generation ---------- */
+  function makeCity(seed, tileW, minH, maxH, windows) {
+    const tiles = [];
+    let s = seed;
+    const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+    let x = -tileW;
+    while (x < W + tileW) {
+      const w = tileW * (0.7 + rnd() * 0.6);
+      const h = minH + rnd() * (maxH - minH);
+      const cols = windows ? Math.max(1, Math.floor(w / 14)) : 0;
+      const rows = windows ? Math.max(1, Math.floor(h / 16)) : 0;
+      const wins = [];
+      if (windows) {
+        for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
+          if (rnd() < 0.55) wins.push({ c, r, on: rnd() < 0.5, ph: rnd() * 6.28 });
+        }
+      }
+      tiles.push({ x, w, h, wins });
+      x += w + tileW * 0.12;
+    }
+    return { tiles, span: x + tileW };
+  }
+  function makeStars() {
+    stars = [];
+    for (let i = 0; i < 140; i++) {
+      stars.push({ x: Math.random(), y: Math.random() * 0.55, r: Math.random() * 1.3 + 0.3, ph: Math.random() * 6.28, sp: 0.5 + Math.random() * 2 });
+    }
+  }
+  function makeStreaks() {
+    streaks = [];
+    for (let i = 0; i < 26; i++) {
+      streaks.push({ x: Math.random(), y: Math.random(), len: 0.04 + Math.random() * 0.08, sp: 0.5 + Math.random() * 1.5 });
+    }
+  }
+  function makeClouds() {
+    clouds = [];
+    for (let i = 0; i < 7; i++) clouds.push(newCloud(true));
+  }
+  function newCloud(anywhere) {
+    const s = rand(0.5, 1.5);
+    const puffs = [];
+    const n = 4 + Math.floor(rand(0, 3));
+    for (let i = 0; i < n; i++) {
+      puffs.push({ dx: (i - n / 2) * 26 * s + rand(-8, 8) * s, dy: rand(-10, 6) * s, r: (16 + rand(0, 14)) * s });
+    }
+    const width = n * 34 * s;
+    return {
+      x: anywhere ? rand(-width, W + width) : W + width + rand(0, 120),
+      y: horizonY * rand(0.12, 0.55),
+      s, puffs, width,
+      depth: rand(0.04, 0.12),   // parallax factor vs. world speed
+      drift: rand(3, 10),        // own slow drift
+      alpha: rand(0.16, 0.32),
+    };
+  }
+  function buildCity() {
+    cityFar = makeCity(1234, 60, 60, 150, false);
+    cityNear = makeCity(9876, 90, 90, 240, true);
+  }
+  function spawnObstacle() {
+    const r = Math.random();
+    if (r < 0.5) {
+      const h = 30 + rand(0, 34);
+      obstacles.push({ type: "barrier", x: W + 40, w: 22 + rand(0, 30), y: groundY - h, h });
+    } else if (r < 0.82) {
+      const w = 46 + rand(0, 40);
+      obstacles.push({ type: "beam", x: W + 40, w, y: groundY - 150, h: 106 });
+    } else {
+      obstacles.push({ type: "drone", x: W + 40, y: groundY - 62, w: 46, h: 18 });
+    }
+    nextSpawn = dist + speed * rand(1.05, 1.85);
+  }
+  function spawnOrbs() {
+    const n = 3 + Math.floor(rand(0, 3));
+    const baseX = W + 60, baseY = groundY - 120 - rand(0, 90);
+    for (let i = 0; i < n; i++) {
+      orbs.push({ x: baseX + i * 34, y: baseY + Math.sin(i * 0.9) * 26, r: 8, ph: Math.random() * 6.28, got: false });
+    }
+    nextOrb = dist + speed * rand(2.2, 4.0);
+  }
+  function spawnFgShape() {
+    const r = Math.random();
+    const type = r < 0.25 ? "circle" : r < 0.45 ? "tri" : r < 0.65 ? "bar" : r < 0.85 ? "diamond" : "ring";
+    const size = type === "bar" ? rand(30, 70) : rand(50, 150);
+    const h = type === "bar" ? rand(H * 0.4, H * 0.9) : size;
+    const y = type === "bar"
+      ? (Math.random() < 0.5 ? rand(-h * 0.2, H * 0.15) : rand(H * 0.85, H + h * 0.1))
+      : rand(-size * 0.2, H * 0.95);
+    fgShapes.push({
+      type, x: W + size + 60, y, size, h,
+      rot: rand(0, 6.28), spin: rand(-0.6, 0.6),
+      mul: rand(1.3, 1.75),          // faster than the world — foreground parallax
+      alpha: rand(0.82, 0.96),
+    });
+    nextShape = dist + speed * rand(3.0, 7.0); // occasional
+  }
+  function makeRain() {
+    drops = [];
+    for (let i = 0; i < 130; i++) {
+      drops.push({
+        x: rand(-60, W + 80), y: rand(0, groundY),
+        sp: rand(520, 920), len: rand(9, 18), drift: rand(20, 70),
+        c: GR,
+      });
+    }
+  }
+  function spawnCar() {
+    car = { x: -130, y: groundY - rand(150, 200), vx: rand(420, 520), phase: "in", t: 0, bob: rand(0, 6.28) };
+    nextCar = dist + speed * rand(45, 95); // very rare
+    sfxCarIn();
+  }
+  function updateCar(dt) {
+    const c = car;
+    c.t += dt; c.bob += dt * 3;
+    const target = player.x - 95;
+    const hoverY = groundY - 175 + Math.sin(c.bob) * 8;
+    if (c.phase === "in") {
+      c.vx = Math.min(520, Math.max(25, (target - c.x) * 2.2));
+      c.x += c.vx * dt;
+      c.y += (hoverY - c.y) * Math.min(1, dt * 2.5);
+      if (c.x >= target - 6) { c.phase = "watch"; c.t = 0; }
+    } else if (c.phase === "watch") {
+      c.x += (target - c.x) * Math.min(1, dt * 2);
+      c.y += (hoverY - c.y) * Math.min(1, dt * 3);
+      if (c.t > 2.3) { c.phase = "out"; c.vx = 60; sfxCarOut(); }
+    } else {
+      c.vx = Math.min(1500, c.vx + 1000 * dt);
+      c.x += c.vx * dt;
+      c.y -= 45 * dt;
+      if (c.x > W + 220) car = null;
+    }
+  }
+  function spawnGhost() {
+    ghost = {
+      x: player.x - rand(90, 170), y: groundY, vy: 0, onGround: true, ducking: false,
+      rel: rand(90, 150),            // screen speed relative to the world — overtakes the player
+      phase: rand(0, 6.28),
+      falling: false, rot: 0, spin: 0, fade: 1, alpha: 0,
+    };
+    nextGhost = dist + speed * rand(18, 40);
+  }
+  function ghostAvoid(g, target) {
+    // AI: jump the low stuff and duck the high stuff while behind the middle of the screen
+    const d = target.x - (g.x + 24);          // distance to impact
+    const t = d / (speed + g.rel);            // seconds until contact
+    g.ducking = false;
+    if (target.type === "barrier") {
+      if (g.onGround && t > 0.02 && t < 0.36) g.vy = -JUMP * 0.92;
+    } else {
+      // beam / drone — duck while it's close
+      if (d < (speed + g.rel) * 0.4) g.ducking = true;
+    }
+  }
+  function ghostHits(g, o) {
+    const top = g.y - (g.ducking ? 40 : 56);
+    const L = g.x + 4, R = g.x + 26, T = top + 4, B = g.y - 2;
+    return L < o.x + o.w && R > o.x && T < o.y + o.h && B > o.y;
+  }
+  function updateGhost(dt) {
+    if (!ghost) return;
+    const g = ghost;
+    g.alpha = Math.min(1, g.alpha + dt * 1.5);
+    if (!g.falling) {
+      g.phase += dt * speed * 0.02;
+      g.x += g.rel * dt;
+      const avoidX = W * 0.45; // past the middle of the screen, fate takes over
+      let target = null;
+      for (const o of obstacles) {
+        if (o.x + o.w > g.x + 14 && (!target || o.x < target.x)) target = o;
+      }
+      if (g.x < avoidX) {
+        if (target) ghostAvoid(g, target);
+      } else {
+        g.ducking = false;
+        if (target && ghostHits(g, target)) {
+          g.falling = true;
+          g.vy = -rand(260, 430);
+          g.spin = rand(4, 8) * (Math.random() < 0.5 ? 1 : -1);
+          burst(g.x + 13, g.y - 26, YE, 12);
+        }
+      }
+      // gravity / landing
+      g.vy += GRAV * dt;
+      g.y += g.vy * dt;
+      if (g.y >= groundY) { g.y = groundY; g.vy = 0; g.onGround = true; } else { g.onGround = false; }
+    } else {
+      g.vy += GRAV * dt;
+      g.x -= 50 * dt;
+      g.y += g.vy * dt;
+      g.rot += g.spin * dt;
+      g.fade -= dt * 0.9;
+      if (g.fade <= 0 || g.y > H + 120) ghost = null;
+    }
+  }
+  function burst(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * 6.28, sp = rand(60, 320);
+      particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, life: 1, max: 0.5 + Math.random() * 0.5, color, r: rand(1.5, 3.5) });
+    }
+  }
+
+  /* ---------- game control ---------- */
+  function startGame() {
+    state = "playing"; paused = false;
+    dist = 0; speed = BASE; obstacles = []; orbs = []; particles = []; fgShapes = [];
+    nextShape = dist + 900;
+    ghost = null; nextGhost = dist + speed * rand(18, 40);
+    milestones = []; nextMile = 500;
+    bestPassed = false;
+    car = null; nextCar = dist + speed * rand(45, 95);
+    player.y = groundY; player.vy = 0; player.onGround = true; player.ducking = false; player.trail = [];
+    nextSpawn = dist + 600; nextOrb = dist + 1200;
+    newBest = false;
+    hide(startEl); hide(overEl); hide(pausedEl);
+    newbestEl.classList.remove("on");
+    initAudio();
+    startMusic();
+  }
+  function jump() {
+    if (state !== "playing" || paused) return;
+    if (player.onGround) { player.vy = -JUMP; player.onGround = false; sfxJump(); }
+  }
+  function crash() {
+    state = "gameover"; shake = 1;
+    const sc = Math.floor(dist / 10);
+    if (sc > best) { best = sc; saveBest(best); newBest = true; }
+    sfxCrash();
+    burst(player.x + 13, player.y - 26, PK, 30);
+    finalDistEl.textContent = sc;
+    finalBestEl.textContent = best;
+    newbestEl.classList.toggle("on", newBest);
+    show(overEl);
+  }
+  function togglePause() {
+    if (state !== "playing") return;
+    paused = !paused;
+    if (paused) show(pausedEl); else hide(pausedEl);
+  }
+
+  /* ---------- update ---------- */
+  function hit(o) {
+    const top = player.y - (player.ducking ? 40 : 56);
+    const L = player.x + 4, R = player.x + 26, T = top + 4, B = player.y - 2;
+    return L < o.x + o.w && R > o.x && T < o.y + o.h && B > o.y;
+  }
+  function update(dt) {
+    dayT = (dayT + dt / CYCLE) % 1;
+    if (state === "playing") {
+      speed = Math.min(MAX, BASE * (1 + dist / 16000 * 1.5));
+      dist += speed * dt;
+      if (dist >= nextSpawn) spawnObstacle();
+      if (dist >= nextOrb) spawnOrbs();
+      if (dist >= nextShape) spawnFgShape();
+      if (!ghost && dist >= nextGhost) spawnGhost();
+      if (!car && dist >= nextCar) spawnCar();
+      if (!bestPassed && best > 0 && dist >= best * 10) {
+        bestPassed = true;
+        milestones.push({ text: "★ BEST ★", t: 0 });
+        sfxMile();
+      }
+      if (Math.floor(dist / 10) >= nextMile) {
+        milestones.push({ text: nextMile + " M", t: 0 });
+        sfxMile();
+        nextMile += 500;
+      }
+      let g = GRAV;
+      if (player.ducking && !player.onGround) g *= 1.8;
+      player.vy += g * dt;
+      player.y += player.vy * dt;
+      if (player.y >= groundY) { player.y = groundY; player.vy = 0; player.onGround = true; }
+      if (player.onGround && !player.ducking) player.runPhase += dt * speed * 0.02;
+      player.trail.push({ x: player.x, y: player.y });
+      if (player.trail.length > 8) player.trail.shift();
+      for (const o of obstacles) { if (hit(o)) { crash(); break; } }
+      for (const orb of orbs) {
+        if (orb.got) continue;
+        const dx = (player.x + 13) - orb.x, dy = (player.y - 26) - orb.y;
+        if (dx * dx + dy * dy < (orb.r + 16) * (orb.r + 16)) {
+          orb.got = true; dist += 40; sfxCoin(); burst(orb.x, orb.y, YE, 10);
+        }
+      }
+    } else {
+      speed = BASE;
+      if (!player.ducking) player.runPhase += dt * BASE * 0.02;
+      player.y = groundY; player.onGround = true;
+    }
+    const move = speed * dt;
+    for (const o of obstacles) o.x -= move;
+    for (const orb of orbs) orb.x -= move;
+    obstacles = obstacles.filter((o) => o.x + o.w > -20);
+    orbs = orbs.filter((o) => o.x + o.r > -20 && !o.got);
+    for (const s of fgShapes) { s.x -= move * s.mul; s.rot += s.spin * dt; }
+    fgShapes = fgShapes.filter((s) => s.x + s.size + 80 > 0);
+    updateGhost(dt);
+    for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 400 * dt; p.life -= dt / p.max; }
+    particles = particles.filter((p) => p.life > 0);
+    for (const m of milestones) m.t += dt;
+    milestones = milestones.filter((m) => m.t < MILE_DUR);
+    // neon rain rolls in during dusk
+    const inDusk = dayT > 0.68 && dayT < 0.88;
+    rainI += ((inDusk ? 1 : 0) - rainI) * Math.min(1, dt * 0.6);
+    if (rainI > 0.01) {
+      for (const d of drops) {
+        d.y += d.sp * dt;
+        d.x -= (d.drift + speed * 0.15) * dt;
+        if (d.x < -60) d.x += W + 140;
+        if (d.y >= groundY) {
+          if (Math.random() < 0.3) splashes.push({ x: d.x, t: 0 });
+          d.y = rand(-80, -10);
+          d.x = rand(-60, W + 80);
+        }
+      }
+      for (const s of splashes) s.t += dt;
+      splashes = splashes.filter((s) => s.t < 0.3);
+    } else if (splashes.length) {
+      splashes = [];
+    }
+    if (car) updateCar(dt);
+    // giant robot stalking the skyline, behind the buildings
+    if (!robot) {
+      robotTimer -= dt;
+      if (robotTimer <= 0) robot = { x: W + 160, phase: rand(0, 6.28) };
+    } else {
+      robot.x -= speed * 0.42 * dt; // a little faster than the near city (0.3)
+      robot.phase += dt * 2.2;      // slow, big steps
+      if (robot.x < -240) { robot = null; robotTimer = rand(18, 45); }
+    }
+    // occasional rocket launch behind the skyline
+    if (!rocket) {
+      rocketTimer -= dt;
+      if (rocketTimer <= 0) {
+        rocket = { x: rand(W * 0.12, W * 0.88), y: groundY + 40, vy: -50, drift: rand(-12, 12) };
+        sfxRocket();
+      }
+    } else {
+      const r = rocket;
+      r.vy = Math.max(-780, r.vy - 280 * dt);
+      r.y += r.vy * dt;
+      r.x += r.drift * dt;
+      if (Math.random() < 0.7) rockSmoke.push({ x: r.x + rand(-3, 3), y: r.y + 24, t: 0, vx: rand(-8, 8) });
+      if (r.y < -140) { rocket = null; rocketTimer = rand(20, 45); }
+    }
+    for (const s of rockSmoke) { s.t += dt; s.x += s.vx * dt; s.y -= 12 * dt; }
+    rockSmoke = rockSmoke.filter((s) => s.t < 1.3);
+    // occasional satellite drifting near the top of the sky
+    if (!sat) {
+      satTimer -= dt;
+      if (satTimer <= 0) sat = { x: W + 80, y: rand(H * 0.05, H * 0.2), sp: rand(26, 48), ph: rand(0, 6.28) };
+    } else {
+      sat.x -= sat.sp * dt;
+      if (sat.x < -100) { sat = null; satTimer = rand(30, 65); }
+    }
+    // rare event: the sky blue-screens
+    if (bsod) {
+      bsod.t += dt;
+      if (bsod.t > BSOD_DUR) { bsod = null; bsodTimer = rand(90, 200); }
+    } else {
+      bsodTimer -= dt;
+      if (bsodTimer <= 0) { bsod = { t: 0 }; sfxGlitch(); }
+    }
+    const st = (speed - BASE) / (MAX - BASE);
+    for (const s of streaks) { s.x -= s.sp * dt * (0.02 + st * 0.3); if (s.x < -0.15) s.x += 1.3; }
+    for (let i = 0; i < clouds.length; i++) {
+      const c = clouds[i];
+      c.x -= (speed * c.depth + c.drift) * dt;
+      if (c.x + c.width < -20) clouds[i] = newCloud(false);
+    }
+    if (shake > 0) shake = Math.max(0, shake - dt * 2.2);
+    updateHUD();
+  }
+  function updateHUD() {
+    scoreEl.textContent = Math.floor(dist / 10);
+    bestEl.textContent = best;
+    phaseEl.textContent = phaseName(dayT);
+    speedFill.style.width = ((speed - BASE) / (MAX - BASE) * 100).toFixed(1) + "%";
+  }
+
+  /* ---------- render ---------- */
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    if (shake > 0) {
+      const s = shake * 12;
+      ctx.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s);
+    }
+    const pal = samplePalette(dayT);
+    drawSky(pal);
+    drawStars(pal);
+    drawSun(pal);
+    drawClouds(pal);
+    drawRobot();
+    drawRocket();
+    drawSat();
+    if (bsod) drawBSOD();
+    drawCity(cityFar, 0.12, true, pal);
+    drawCity(cityNear, 0.3, false, pal);
+    drawGrid(pal);
+    drawBestMarker();
+    drawOrbs();
+    drawObstacles();
+    for (let i = 0; i < player.trail.length; i++) {
+      const tr = player.trail[i];
+      drawRunner(tr.x, tr.y, (i / player.trail.length) * 0.35);
+    }
+    drawRunner(player.x, player.y, 1);
+    drawGhost();
+    drawCar();
+    drawRain();
+    drawParticles();
+    drawMilestones();
+    drawSpeedLines();
+    drawFgShapes();
+    ctx.restore();
+    drawScanlines();
+    drawVignette();
+  }
+  function drawSky(pal) {
+    const g = ctx.createLinearGradient(0, 0, 0, groundY);
+    g.addColorStop(0, css(pal.top));
+    g.addColorStop(1, css(pal.bot));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, groundY);
+    const g2 = ctx.createLinearGradient(0, groundY, 0, H);
+    g2.addColorStop(0, css(pal.bot, 0.9));
+    g2.addColorStop(1, css(pal.top));
+    ctx.fillStyle = g2;
+    ctx.fillRect(0, groundY, W, H - groundY);
+  }
+  function drawStars(pal) {
+    if (pal.star <= 0.01) return;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const st of stars) {
+      const a = pal.star * (0.4 + 0.6 * (0.5 + 0.5 * Math.sin(dayT * 60 + st.ph * st.sp)));
+      ctx.fillStyle = "rgba(255,255,255," + a.toFixed(3) + ")";
+      ctx.beginPath();
+      ctx.arc(st.x * W, st.y * H, st.r, 0, 6.28);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  function drawSun(pal) {
+    const cx = W * 0.5, cy = horizonY - 10, R = Math.min(W, H) * 0.16;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const glow = ctx.createRadialGradient(cx, cy, R * 0.3, cx, cy, R * 2.6);
+    glow.addColorStop(0, css(pal.sun, 0.5));
+    glow.addColorStop(1, css(pal.sun, 0));
+    ctx.fillStyle = glow;
+    ctx.fillRect(cx - R * 3, cy - R * 3, R * 6, R * 6);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, 6.28);
+    ctx.clip();
+    const dg = ctx.createLinearGradient(0, cy - R, 0, cy + R);
+    dg.addColorStop(0, css([255, 255, 240]));
+    dg.addColorStop(0.5, css(pal.sun));
+    dg.addColorStop(1, css([255, 80, 140], 0.9));
+    ctx.fillStyle = dg;
+    ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+    ctx.globalCompositeOperation = "destination-out";
+    const bands = 6;
+    for (let i = 0; i < bands; i++) {
+      const by = cy + R * 0.1 + i * (R * 1.7 / bands);
+      const bh = 3 + i * 1.6;
+      ctx.fillStyle = "rgba(0,0,0,1)";
+      ctx.fillRect(cx - R, by, R * 2, bh);
+    }
+    ctx.restore();
+    ctx.restore();
+  }
+  function drawClouds(pal) {
+    ctx.save();
+    const tint = lerpC(pal.fog, [255, 255, 255], 0.45);
+    for (const c of clouds) {
+      for (const p of c.puffs) {
+        const px = c.x + p.dx, py = c.y + p.dy;
+        const g = ctx.createRadialGradient(px, py, 0, px, py, p.r);
+        g.addColorStop(0, css(tint, c.alpha));
+        g.addColorStop(0.7, css(tint, c.alpha * 0.5));
+        g.addColorStop(1, css(tint, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(px, py, p.r, 0, 6.28);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+  function drawCity(cities, par, far, pal) {
+    if (!cities) return;
+    const off = (dist * par) % cities.span;
+    ctx.save();
+    for (let rep = -1; rep <= 1; rep++) {
+      for (const b of cities.tiles) {
+        const px = b.x - off + rep * cities.span;
+        if (px + b.w < -10 || px > W + 10) continue;
+        const top = groundY - b.h;
+        ctx.globalCompositeOperation = "source-over";
+        ctx.fillStyle = far ? css([40, 30, 80], 0.5) : css([12, 10, 30], 0.85);
+        ctx.fillRect(px, top, b.w, b.h);
+        ctx.globalCompositeOperation = "lighter";
+        ctx.fillStyle = far ? css(CY, 0.15) : css(PK, 0.5);
+        ctx.fillRect(px, top, b.w, 2);
+        if (b.wins) {
+          for (const w of b.wins) {
+            const wx = px + 6 + w.c * 14;
+            const wy = top + 6 + w.r * 16;
+            if (wy > groundY - 4) continue;
+            let on = w.on;
+            if (Math.sin(dayT * 50 + w.ph) > 0.95) on = !on;
+            if (on) {
+              ctx.fillStyle = css([255, 220, 160], far ? 0.25 : 0.7);
+              ctx.fillRect(wx, wy, 6, 8);
+            }
+          }
+        }
+      }
+    }
+    ctx.restore();
+  }
+  function drawGrid(pal) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const vpX = W * 0.5, vpY = horizonY;
+    const cols = 18;
+    ctx.strokeStyle = css(CY, 0.18);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i <= cols; i++) {
+      const t = i / cols;
+      ctx.moveTo(t * W, H);
+      ctx.lineTo(vpX, vpY);
+    }
+    ctx.stroke();
+    const rows = 16;
+    const goff = (dist * 0.002) % 1;
+    for (let i = 0; i < rows; i++) {
+      let p = (i + goff) / rows;
+      p = p * p;
+      const y = vpY + (H - vpY) * p;
+      ctx.strokeStyle = css(PK, 0.06 + 0.12 * p);
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = css(CY, 0.6);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, groundY);
+    ctx.lineTo(W, groundY);
+    ctx.stroke();
+    ctx.restore();
+  }
+  function drawBestMarker() {
+    if (best <= 0 || state === "start") return;
+    const x = player.x + (best * 10 - dist);
+    if (x < -30 || x > W + 30) return;
+    ctx.save();
+    const pulse = 0.65 + 0.35 * Math.sin(dayT * 90);
+    ctx.strokeStyle = css(PK, 0.4 * pulse);
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 9]);
+    ctx.shadowColor = css(PK); ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.moveTo(x, horizonY + 8);
+    ctx.lineTo(x, groundY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.shadowBlur = 0;
+    ctx.font = "9px ui-monospace, Menlo, Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = css(PK, 0.75);
+    ctx.fillText("B E S T  " + best, x, horizonY + 2);
+    ctx.restore();
+  }
+  function drawOrbs() {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const o of orbs) {
+      const pulse = 0.7 + 0.3 * Math.sin(dayT * 60 + o.ph);
+      const g = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r * 3);
+      g.addColorStop(0, css(YE, 0.9 * pulse));
+      g.addColorStop(0.4, css([255, 160, 60], 0.5 * pulse));
+      g.addColorStop(1, css(YE, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(o.x, o.y, o.r * 3, 0, 6.28);
+      ctx.fill();
+      ctx.fillStyle = css([255, 250, 230], 0.95);
+      ctx.beginPath();
+      ctx.arc(o.x, o.y, o.r * 0.5, 0, 6.28);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  function drawObstacles() {
+    ctx.save();
+    for (const o of obstacles) {
+      if (o.type === "barrier") {
+        ctx.shadowColor = css(PK); ctx.shadowBlur = 16;
+        ctx.fillStyle = css(PK, 0.9);
+        ctx.fillRect(o.x, o.y, o.w, o.h);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = css([255, 255, 255], 0.9);
+        ctx.fillRect(o.x, o.y, o.w, 3);
+      } else if (o.type === "beam") {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const g = ctx.createLinearGradient(0, o.y, 0, o.y + o.h);
+        g.addColorStop(0, css(CY, 0.05));
+        g.addColorStop(1, css(CY, 0.55));
+        ctx.fillStyle = g;
+        ctx.fillRect(o.x, o.y, o.w, o.h);
+        ctx.fillStyle = css(CY, 0.9);
+        ctx.fillRect(o.x, o.y + o.h - 4, o.w, 4);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = css([120, 120, 150], 0.9);
+        ctx.fillRect(o.x, o.y, o.w, o.h);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.shadowColor = css(PK); ctx.shadowBlur = 12;
+        ctx.fillStyle = css(PK, 0.8);
+        ctx.fillRect(o.x + 4, o.y + o.h / 2 - 1, o.w - 8, 2);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+  function drawRunner(x, y, alpha) {
+    drawRunnerShape(x, y, alpha, CY, PK, player.runPhase, player.onGround, player.ducking);
+  }
+  function drawGhost() {
+    if (!ghost) return;
+    const g = ghost;
+    ctx.save();
+    if (g.falling) {
+      ctx.translate(g.x + 8, g.y - 28);
+      ctx.rotate(g.rot);
+      drawRunnerShape(-8, 28, g.alpha * Math.max(0, g.fade), YE, [255, 255, 255], g.phase, false, false);
+    } else {
+      drawRunnerShape(g.x, g.y, g.alpha, YE, [255, 255, 255], g.phase, g.onGround, g.ducking);
+    }
+    ctx.restore();
+  }
+  function drawRunnerShape(x, y, alpha, cBody, cArm, phase, onGround, ducking) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.shadowColor = css(cBody); ctx.shadowBlur = 12;
+    ctx.strokeStyle = css(cBody, alpha);
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    const bodyBot = y - 4;
+    const bodyTop = ducking ? y - 30 : y - 46;
+    const headY = bodyTop - 8;
+    ctx.beginPath();
+    ctx.moveTo(x, bodyTop);
+    ctx.lineTo(x, bodyBot);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(ducking ? x + 6 : x, headY, 6, 0, 6.28);
+    ctx.stroke();
+    const sp = Math.sin(phase);
+    ctx.beginPath();
+    if (ducking) {
+      ctx.moveTo(x, bodyBot); ctx.lineTo(x + 14, bodyBot + 2);
+      ctx.moveTo(x, bodyBot); ctx.lineTo(x + 10, bodyBot - 8);
+    } else if (onGround) {
+      ctx.moveTo(x, bodyBot); ctx.lineTo(x + 10 * sp, bodyBot + 2);
+      ctx.moveTo(x, bodyBot); ctx.lineTo(x - 10 * sp, bodyBot + 2);
+    } else {
+      ctx.moveTo(x, bodyBot); ctx.lineTo(x + 6, bodyBot + 10);
+      ctx.moveTo(x, bodyBot); ctx.lineTo(x - 4, bodyBot + 8);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = css(cArm, alpha);
+    ctx.shadowColor = css(cArm);
+    ctx.beginPath();
+    ctx.moveTo(x, bodyTop + 10);
+    ctx.lineTo(x + 12, bodyTop + 14 + 4 * sp);
+    ctx.stroke();
+    ctx.restore();
+  }
+  function drawParticles() {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const p of particles) {
+      ctx.fillStyle = css(p.color, Math.max(0, p.life));
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, 6.28);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  function drawSpeedLines() {
+    const t = (speed - BASE) / (MAX - BASE);
+    if (t <= 0.02) return;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = css([255, 255, 255], 0.05 + 0.15 * t);
+    ctx.lineWidth = 1;
+    for (const s of streaks) {
+      const y = s.y * H;
+      ctx.beginPath();
+      ctx.moveTo(s.x * W, y);
+      ctx.lineTo(s.x * W + s.len * W * t * 3, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function drawFgShapes() {
+    ctx.save();
+    for (const s of fgShapes) {
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.rot);
+      ctx.fillStyle = "rgba(2,1,8," + s.alpha.toFixed(3) + ")";
+      ctx.beginPath();
+      if (s.type === "circle") {
+        ctx.arc(0, 0, s.size * 0.5, 0, 6.28);
+      } else if (s.type === "tri") {
+        const r = s.size * 0.55;
+        ctx.moveTo(0, -r);
+        ctx.lineTo(r * 0.87, r * 0.5);
+        ctx.lineTo(-r * 0.87, r * 0.5);
+        ctx.closePath();
+      } else if (s.type === "bar") {
+        ctx.rect(-s.size * 0.5, 0, s.size, s.h);
+      } else if (s.type === "diamond") {
+        const r = s.size * 0.55;
+        ctx.moveTo(0, -r);
+        ctx.lineTo(r * 0.6, 0);
+        ctx.lineTo(0, r);
+        ctx.lineTo(-r * 0.6, 0);
+        ctx.closePath();
+      } else { // ring
+        ctx.arc(0, 0, s.size * 0.5, 0, 6.28);
+        ctx.arc(0, 0, s.size * 0.5 - s.size * 0.09, 0, 6.28, true);
+      }
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  function drawRobot() {
+    if (!robot) return;
+    const r = robot;
+    const bob = Math.abs(Math.sin(r.phase)) * 14; // body rises and sinks with each step
+    const hipX = r.x, hipY = groundY - 150 - bob;
+    const dark = "rgba(6,4,18,0.96)";
+    ctx.save();
+    // legs — alternating big strides, one foot lifting off the ground
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = 11;
+    ctx.lineCap = "round";
+    for (const off of [0, Math.PI]) {
+      const sw = Math.sin(r.phase + off);
+      const fx = hipX - sw * 46;
+      const lift = Math.max(0, Math.cos(r.phase + off)) * 26;
+      const fy = groundY - lift;
+      const kneeX = hipX - sw * 20 - 14;
+      const kneeY = (hipY + fy) / 2;
+      ctx.beginPath();
+      ctx.moveTo(hipX, hipY);
+      ctx.lineTo(kneeX, kneeY);
+      ctx.lineTo(fx, fy);
+      ctx.stroke();
+    }
+    // torso + shoulders + head
+    ctx.fillStyle = dark;
+    ctx.fillRect(hipX - 22, hipY - 95, 44, 100);
+    ctx.fillRect(hipX - 30, hipY - 101, 60, 16);
+    ctx.fillRect(hipX - 13, hipY - 129, 26, 26);
+    // arms swinging opposite to the legs
+    ctx.lineWidth = 9;
+    const asw = Math.sin(r.phase) * 18;
+    ctx.beginPath();
+    ctx.moveTo(hipX - 26, hipY - 88);
+    ctx.lineTo(hipX - 26 - asw, hipY - 30);
+    ctx.moveTo(hipX + 26, hipY - 88);
+    ctx.lineTo(hipX + 26 + asw, hipY - 30);
+    ctx.stroke();
+    // glowing eye (facing left)
+    ctx.globalCompositeOperation = "lighter";
+    ctx.shadowColor = "rgba(255,60,60,1)"; ctx.shadowBlur = 10;
+    ctx.fillStyle = "rgba(255,70,70,0.95)";
+    ctx.fillRect(hipX - 9, hipY - 121, 16, 5);
+    ctx.restore();
+  }
+  function drawRocket() {
+    if (!rocket && !rockSmoke.length) return;
+    ctx.save();
+    // smoke trail
+    for (const s of rockSmoke) {
+      const f = s.t / 1.3;
+      ctx.fillStyle = css([170, 160, 185], (1 - f) * 0.22);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 4 + f * 18, 0, 6.28);
+      ctx.fill();
+    }
+    if (rocket) {
+      const r = rocket;
+      // exhaust flame + glow
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const fl = 20 + Math.random() * 12;
+      const g = ctx.createRadialGradient(r.x, r.y + 22, 0, r.x, r.y + 22, fl + 16);
+      g.addColorStop(0, css([255, 170, 80], 0.7));
+      g.addColorStop(1, css([255, 90, 40], 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y + 22, fl + 16, 0, 6.28);
+      ctx.fill();
+      const fg = ctx.createLinearGradient(0, r.y + 18, 0, r.y + 20 + fl);
+      fg.addColorStop(0, css([255, 230, 140], 0.95));
+      fg.addColorStop(1, css([255, 80, 40], 0));
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.moveTo(r.x - 5, r.y + 18);
+      ctx.lineTo(r.x + 5, r.y + 18);
+      ctx.lineTo(r.x, r.y + 20 + fl);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      // dark body, nose up
+      ctx.fillStyle = "rgba(10,8,24,0.96)";
+      ctx.beginPath();
+      ctx.moveTo(r.x - 5, r.y - 14);
+      ctx.lineTo(r.x, r.y - 30);
+      ctx.lineTo(r.x + 5, r.y - 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillRect(r.x - 5, r.y - 14, 10, 32);
+      // fins
+      ctx.beginPath();
+      ctx.moveTo(r.x - 5, r.y + 10);
+      ctx.lineTo(r.x - 11, r.y + 20);
+      ctx.lineTo(r.x - 5, r.y + 18);
+      ctx.moveTo(r.x + 5, r.y + 10);
+      ctx.lineTo(r.x + 11, r.y + 20);
+      ctx.lineTo(r.x + 5, r.y + 18);
+      ctx.closePath();
+      ctx.fill();
+      // blinking beacon
+      if (Math.sin(dayT * 120) > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.fillStyle = "rgba(255,60,60,0.9)";
+        ctx.beginPath();
+        ctx.arc(r.x, r.y - 8, 2, 0, 6.28);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+  function drawBSOD() {
+    const t = bsod.t;
+    const a = t < 0.6 ? t / 0.6 : t > BSOD_DUR - 0.8 ? Math.max(0, (BSOD_DUR - t) / 0.8) : 1;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.fillStyle = "#0000aa";
+    ctx.fillRect(0, 0, W, groundY);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "600 13px ui-monospace, Menlo, Consolas, monospace";
+    ctx.textAlign = "left";
+    const x = Math.max(20, W * 0.07);
+    let y = H * 0.10;
+    const line = (s, gap) => { ctx.fillText(s, x, y); y += gap || 21; };
+    line("NEON RUNNER", 30);
+    line("A fatal exception 0E has occurred at 0028:C0DE:CAFE", 21);
+    line("in VXD RUNNER(01) + 0000B000. The current", 21);
+    line("application will be terminated.", 42);
+    line("* Return to RUNNER and press any key to", 21);
+    line("  continue your run.", 42);
+    line("* Press CTRL+ALT+DEL to reboot the city.", 42);
+    if (Math.sin(dayT * 140) > 0) ctx.fillText("\u2588", x, y);
+    ctx.restore();
+  }
+  function drawSat() {
+    if (!sat) return;
+    const s = sat;
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(Math.sin(s.ph) * 0.18);
+    // solar panels
+    ctx.fillStyle = "rgba(14,18,46,0.95)";
+    ctx.fillRect(-36, -4.5, 25, 9);
+    ctx.fillRect(11, -4.5, 25, 9);
+    ctx.strokeStyle = css(CY, 0.35);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 1; i < 4; i++) {
+      ctx.moveTo(-36 + i * 6.25, -4.5); ctx.lineTo(-36 + i * 6.25, 4.5);
+      ctx.moveTo(11 + i * 6.25, -4.5); ctx.lineTo(11 + i * 6.25, 4.5);
+    }
+    ctx.moveTo(-36, 0); ctx.lineTo(-11, 0);
+    ctx.moveTo(11, 0); ctx.lineTo(36, 0);
+    ctx.stroke();
+    // bus / body
+    ctx.fillStyle = "rgba(12,10,28,0.96)";
+    ctx.fillRect(-10, -6, 20, 12);
+    ctx.strokeStyle = css(PK, 0.5);
+    ctx.strokeRect(-10, -6, 20, 12);
+    // antenna dish pointing down
+    ctx.strokeStyle = "rgba(60,55,90,0.95)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 6); ctx.lineTo(0, 12);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 14, 4, Math.PI, 0);
+    ctx.stroke();
+    // blinking beacon
+    if (Math.sin(dayT * 80 + s.ph) > 0.2) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.shadowColor = "rgba(255,70,70,1)"; ctx.shadowBlur = 8;
+      ctx.fillStyle = "rgba(255,80,80,0.95)";
+      ctx.beginPath();
+      ctx.arc(0, -9, 1.8, 0, 6.28);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  function drawCar() {
+    if (!car) return;
+    const c = car;
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    // motion streaks trailing behind while moving
+    if (c.phase !== "watch") {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const dir = c.vx < 0 ? 1 : -1;
+      ctx.strokeStyle = css(CY, 0.22);
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 3; i++) {
+        const len = 26 + Math.abs(c.vx) * 0.07 + i * 10;
+        ctx.beginPath();
+        ctx.moveTo(dir * 46, -5 + i * 6);
+        ctx.lineTo(dir * (46 + len), -5 + i * 6);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // headlight beam aimed at the player while watching
+    if (c.phase === "watch") {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const px = player.x + 13 - c.x, py = player.y - 26 - c.y;
+      const g = ctx.createLinearGradient(42, 2, px, py);
+      g.addColorStop(0, css([255, 250, 220], 0.35));
+      g.addColorStop(1, css([255, 250, 220], 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(42, 0);
+      ctx.lineTo(px + 16, py - 14);
+      ctx.lineTo(px - 10, py + 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    // body silhouette (facing right)
+    ctx.fillStyle = "rgba(8,6,20,0.95)";
+    ctx.beginPath();
+    ctx.moveTo(46, 2);
+    ctx.lineTo(20, -8);
+    ctx.lineTo(-18, -10);
+    ctx.lineTo(-44, -2);
+    ctx.lineTo(-40, 8);
+    ctx.lineTo(38, 10);
+    ctx.closePath();
+    ctx.fill();
+    // canopy
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = css(CY, 0.45);
+    ctx.beginPath();
+    ctx.ellipse(4, -9, 13, 5.5, 0, Math.PI, 0);
+    ctx.fill();
+    // neon trim
+    ctx.strokeStyle = css(PK, 0.85);
+    ctx.lineWidth = 1.5;
+    ctx.shadowColor = css(PK); ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.moveTo(-44, 4);
+    ctx.lineTo(41, 4);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    // headlight dot at the nose
+    ctx.fillStyle = css([255, 250, 220], 0.9);
+    ctx.beginPath();
+    ctx.arc(42, 1, 2.5, 0, 6.28);
+    ctx.fill();
+    // engine glow at the rear — hotter when speeding away
+    const ex = c.phase === "out" ? 26 : 12;
+    const g2 = ctx.createRadialGradient(-45, 3, 0, -45, 3, ex + 14);
+    g2.addColorStop(0, css(c.phase === "out" ? [255, 160, 60] : CY, 0.8));
+    g2.addColorStop(1, css(c.phase === "out" ? [255, 120, 40] : CY, 0));
+    ctx.fillStyle = g2;
+    ctx.beginPath();
+    ctx.arc(-45, 3, ex + 14, 0, 6.28);
+    ctx.fill();
+    ctx.restore();
+    ctx.restore();
+  }
+  function drawRain() {
+    if (rainI <= 0.02) return;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.lineWidth = 1.5;
+    for (const d of drops) {
+      ctx.strokeStyle = css(d.c, 0.5 * rainI);
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(d.x + 2.5, d.y + d.len);
+      ctx.stroke();
+    }
+    for (const s of splashes) {
+      const f = s.t / 0.3;
+      ctx.strokeStyle = css(GR, (1 - f) * 0.7 * rainI);
+      ctx.beginPath();
+      ctx.ellipse(s.x, groundY, 2 + f * 9, 1 + f * 2.5, 0, 0, 6.28);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function drawMilestones() {
+    if (!milestones.length) return;
+    ctx.save();
+    ctx.textAlign = "center";
+    for (const m of milestones) {
+      const f = m.t / MILE_DUR;
+      const x = lerp(W + 180, -180, f);
+      const y = horizonY * 0.42 - f * 26;
+      const a = f < 0.12 ? f / 0.12 : f > 0.82 ? Math.max(0, (1 - f) / 0.18) : 1;
+      ctx.font = "800 34px ui-monospace, Menlo, Consolas, monospace";
+      ctx.shadowColor = css(YE); ctx.shadowBlur = 18;
+      ctx.fillStyle = css(YE, a);
+      ctx.fillText(m.text, x, y);
+      ctx.shadowBlur = 0;
+      ctx.font = "10px ui-monospace, Menlo, Consolas, monospace";
+      ctx.fillStyle = css([255, 250, 220], a * 0.7);
+      ctx.fillText("D I S T A N C E", x, y + 16);
+    }
+    ctx.restore();
+  }
+  function drawScanlines() {
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,0.06)";
+    for (let y = 0; y < H; y += 3) ctx.fillRect(0, y, W, 1);
+    ctx.restore();
+  }
+  function drawVignette() {
+    const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(1, "rgba(0,0,0,0.55)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  /* ---------- input ---------- */
+  window.addEventListener("keydown", (e) => {
+    const k = e.key;
+    if (k === "ArrowUp" || k === "w" || k === "W" || k === " ") {
+      e.preventDefault();
+      if (state === "playing") jump(); else startGame();
+    } else if (k === "ArrowDown" || k === "s" || k === "S") {
+      e.preventDefault();
+      if (state !== "playing") startGame();
+      player.ducking = true;
+    } else if (k === "p" || k === "P" || k === "Escape") {
+      togglePause();
+    } else if (k === "m" || k === "M") {
+      toggleMute();
+    }
+  });
+  window.addEventListener("keyup", (e) => {
+    if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") player.ducking = false;
+  });
+  canvas.addEventListener("pointerdown", (e) => {
+    initAudio();
+    if (state !== "playing") { startGame(); return; }
+    if (e.pointerType === "mouse") return;
+    if (e.clientY > H * 0.6) player.ducking = true; else jump();
+  });
+  window.addEventListener("pointerup", () => { player.ducking = false; });
+  window.addEventListener("pointercancel", () => { player.ducking = false; });
+  muteEl.addEventListener("click", (e) => { e.stopPropagation(); toggleMute(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && state === "playing" && !paused) togglePause(); });
+  window.addEventListener("blur", () => { if (state === "playing" && !paused) togglePause(); });
+
+  /* ---------- loop ---------- */
+  let last = 0;
+  function frame(ts) {
+    const dt = Math.min(1 / 30, (ts - last) / 1000 || 0);
+    last = ts;
+    if (!paused) update(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- init ---------- */
+  best = loadBest();
+  makeStars();
+  makeStreaks();
+  resize();
+  makeClouds();
+  makeRain();
+  buildCity();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
